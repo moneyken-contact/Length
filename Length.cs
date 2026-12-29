@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -50,6 +51,7 @@ namespace Length
         private bool refreshPending;
         private bool busy;
         private bool exiting;
+        private bool useRoundedRegion;
         private DateTime hiddenAt;
 
         internal BrightnessPopup()
@@ -63,7 +65,7 @@ namespace Length
             ShowInTaskbar = false;
             TopMost = true;
             Text = "Length";
-            BackColor = Color.FromArgb(29, 36, 40);
+            BackColor = Color.FromArgb(32, 32, 32);
             DoubleBuffered = true;
 
             icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -118,19 +120,35 @@ namespace Length
         {
             base.OnHandleCreated(e);
             int roundCorners = 2;
-            DwmSetWindowAttribute(Handle, 33, ref roundCorners, sizeof(int));
-            int borderColor = 0;
+            useRoundedRegion = DwmSetWindowAttribute(Handle, 33, ref roundCorners, sizeof(int)) != 0;
+            int borderColor = ColorTranslator.ToWin32(BackColor);
             DwmSetWindowAttribute(Handle, 34, ref borderColor, sizeof(int));
+            UpdateRoundedRegion();
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void OnSizeChanged(EventArgs e)
         {
-            base.OnPaint(e);
-            int edge = Math.Max(1, (int)Math.Round(2 * DeviceDpi / 96.0));
-            e.Graphics.FillRectangle(Brushes.Black, 0, 0, ClientSize.Width, edge);
-            e.Graphics.FillRectangle(Brushes.Black, 0, ClientSize.Height - edge, ClientSize.Width, edge);
-            e.Graphics.FillRectangle(Brushes.Black, 0, 0, edge, ClientSize.Height);
-            e.Graphics.FillRectangle(Brushes.Black, ClientSize.Width - edge, 0, edge, ClientSize.Height);
+            base.OnSizeChanged(e);
+            UpdateRoundedRegion();
+        }
+
+        private void UpdateRoundedRegion()
+        {
+            if (!useRoundedRegion || ClientSize.IsEmpty)
+                return;
+
+            float diameter = Math.Min(16f * DeviceDpi / 96f, Math.Min(ClientSize.Width, ClientSize.Height));
+            float right = ClientSize.Width - diameter;
+            float bottom = ClientSize.Height - diameter;
+            using (var path = new GraphicsPath())
+            {
+                path.AddArc(0, 0, diameter, diameter, 180, 90);
+                path.AddArc(right, 0, diameter, diameter, 270, 90);
+                path.AddArc(right, bottom, diameter, diameter, 0, 90);
+                path.AddArc(0, bottom, diameter, diameter, 90, 90);
+                path.CloseFigure();
+                Region = new Region(path);
+            }
         }
 
         internal void ShowSlider(bool fromTray)

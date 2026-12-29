@@ -7,9 +7,9 @@ namespace Length
 {
     internal sealed class BrightnessSlider : Control
     {
-        private static readonly Color Turquoise = Color.FromArgb(43, 216, 199);
-        private static readonly Color Track = Color.FromArgb(70, 81, 87);
-        private static readonly Color BadgeBackground = Color.FromArgb(9, 24, 27);
+        private static readonly Color SoftBlue = Color.FromArgb(161, 206, 244);
+        private static readonly Color Track = Color.FromArgb(74, 74, 74);
+        private static readonly Color BadgeBackground = Color.FromArgb(18, 18, 18);
         private int value;
         private bool dragging;
         private float dragOffset;
@@ -51,8 +51,8 @@ namespace Length
             float middle = Height / 2f + 8 * scale;
             float thumb = ThumbPosition;
             float radius = (dragging ? 9f : 8f) * scale;
-            Color fill = Enabled ? Turquoise : Track;
-            Color outline = Enabled ? Color.White : Color.FromArgb(163, 173, 179);
+            Color fill = Enabled ? SoftBlue : Track;
+            Color outline = Enabled ? Color.White : Color.FromArgb(171, 171, 171);
 
             using (var track = new Pen(Track, 5 * scale))
             using (var progress = new Pen(fill, 5 * scale))
@@ -73,7 +73,7 @@ namespace Length
             if (Focused && ShowFocusCues)
             {
                 radius += 2.5f * scale;
-                using (var focus = new Pen(Turquoise, scale))
+                using (var focus = new Pen(SoftBlue, scale))
                     graphics.DrawEllipse(focus, thumb - radius, middle - radius, radius * 2, radius * 2);
             }
 
