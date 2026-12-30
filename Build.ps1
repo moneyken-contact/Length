@@ -9,6 +9,7 @@ $manifest = Join-Path $PSScriptRoot 'Length.manifest'
 $sources = @(
     (Join-Path $PSScriptRoot 'Length.cs')
     (Join-Path $PSScriptRoot 'BrightnessSlider.cs')
+    (Join-Path $PSScriptRoot 'ScreenDimmer.cs')
     (Join-Path $PSScriptRoot 'MonitorBrightness.cs')
 )
 

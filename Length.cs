@@ -46,19 +46,22 @@ namespace Length
         private readonly NotifyIcon tray;
         private readonly ContextMenuStrip menu;
         private readonly Icon icon;
+        private readonly ScreenDimmer dimmer;
         private MonitorBrightness.Reading monitor;
         private int? pendingValue;
         private bool refreshPending;
         private bool busy;
         private bool exiting;
         private bool useRoundedRegion;
+        private int displayGeneration;
+        private int? dimmedLevel;
         private DateTime hiddenAt;
 
         internal BrightnessPopup()
         {
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(266, 66);
+            ClientSize = new Size(373, 66);
             Padding = new Padding(4, 8, 4, 8);
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -70,6 +73,7 @@ namespace Length
 
             icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Icon = icon;
+            dimmer = new ScreenDimmer();
 
             slider = new BrightnessSlider
             {
@@ -197,7 +201,18 @@ namespace Length
                         int value = pendingValue.Value;
                         var target = monitor;
                         pendingValue = null;
-                        await Task.Run(() => MonitorBrightness.Write(target, value));
+                        int generation = displayGeneration;
+                        int threshold = ScreenDimmer.HardwareMinimum;
+                        int hardware = Math.Max(0, (int)Math.Round((value - threshold) * 100.0 / (100 - threshold)));
+                        string source = await Task.Run(() => MonitorBrightness.Apply(target, hardware));
+                        if (generation != displayGeneration || exiting)
+                            continue;
+
+                        bool previouslyDimmed = dimmer.Visible;
+                        dimmer.SetLevel(source, value);
+                        dimmedLevel = dimmer.Visible ? (int?)value : null;
+                        if (!previouslyDimmed && dimmer.Visible && Visible)
+                            SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0013); // Topmost without moving or activating.
                     }
                     else if (exiting)
                     {
@@ -210,8 +225,11 @@ namespace Length
                         var current = await Task.Run(() => MonitorBrightness.Read());
                         if (refreshPending || exiting)
                             continue;
+                        if (monitor == null || current.DevicePath != monitor.DevicePath || current.Current != current.Minimum)
+                            ClearDimming();
                         monitor = current;
-                        slider.Value = monitor.Percent;
+                        int threshold = ScreenDimmer.HardwareMinimum;
+                        slider.Value = dimmedLevel ?? (threshold + (int)Math.Round(current.Percent * (100 - threshold) / 100.0));
                         slider.Enabled = true;
                         if (ContainsFocus)
                             slider.Focus();
@@ -226,6 +244,7 @@ namespace Length
             {
                 if (!(ex is Win32Exception || ex is InvalidOperationException))
                     throw;
+                ClearDimming();
                 monitor = null;
                 pendingValue = null;
                 bool retry = refreshPending;
@@ -270,13 +289,26 @@ namespace Length
         protected override void WndProc(ref Message message)
         {
             base.WndProc(ref message);
-            if (message.Msg == 0x007e && Visible && slider != null && !exiting) // WM_DISPLAYCHANGE
-                RequestRefresh();
+            if (message.Msg == 0x007e && slider != null && !exiting) // WM_DISPLAYCHANGE
+            {
+                displayGeneration++;
+                pendingValue = null;
+                ClearDimming();
+                if (Visible)
+                    RequestRefresh();
+            }
+        }
+
+        private void ClearDimming()
+        {
+            dimmer.Hide();
+            dimmedLevel = null;
         }
 
         private void ExitLength()
         {
             exiting = true;
+            ClearDimming();
             HideSlider();
             ProcessRequests();
         }
@@ -286,6 +318,7 @@ namespace Length
             if (disposing)
             {
                 tray.Dispose();
+                dimmer.Dispose();
                 menu.Dispose();
                 icon.Dispose();
             }
@@ -294,5 +327,7 @@ namespace Length
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     }
 }

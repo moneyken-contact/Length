@@ -61,18 +61,21 @@ namespace Length
                 : "Отдельный активный монитор HDMI не найден. При дублировании выберите «Расширить».");
         }
 
-        internal static void Write(Reading reading, int percent)
+        internal static string Apply(Reading reading, int percent)
         {
             uint value = reading.Minimum + (uint)Math.Round((reading.Maximum - reading.Minimum) * percent / 100.0);
-            WriteRaw(reading, value);
+            return WriteRaw(reading, value, value != reading.Current);
         }
 
-        internal static void WriteRaw(Reading reading, uint value)
+        internal static string WriteRaw(Reading reading, uint value, bool write = true)
         {
             foreach (var target in GetHdmiTargets())
             {
                 if (!String.Equals(target.Value.MonitorDevicePath, reading.DevicePath, StringComparison.OrdinalIgnoreCase))
                     continue;
+
+                if (!write)
+                    return target.Key;
 
                 var result = WithPhysicalMonitor(target.Key, handle =>
                 {
@@ -98,7 +101,10 @@ namespace Length
                     throw new Win32Exception(error, "Не удалось изменить яркость монитора HDMI.");
                 });
                 if (result != null)
-                    return;
+                {
+                    reading.Current = value;
+                    return target.Key;
+                }
                 break;
             }
             throw new InvalidOperationException("Не удалось изменить яркость монитора HDMI.");
